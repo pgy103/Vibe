@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """신청서 폴더의 엑셀 파일을 합쳐 참가자명단.xlsx를 만듭니다. (필요: pip install openpyxl)
 
-실행: python3 merge.py
+python3 merge.py              합쳐서 저장
+python3 merge.py --preview    미리보기 (저장하지 않음)
 
 1. 열 이름 통일: '전화번호' → '연락처'. 빈 행은 버립니다.
 2. 중복 처리: 이름과 연락처가 같으면 신청일이 가장 늦은 것만 남깁니다.
@@ -12,6 +13,7 @@
 
 원본은 수정하지 않고, 결과 파일이 이미 있으면 번호를 붙여 저장합니다.
 """
+import argparse
 import re
 import sys
 import unicodedata
@@ -228,7 +230,17 @@ def save_with_values(book, path, values_by_sheet):
 
 
 # ── 실행 ────────────────────────────────────────────────
+def print_totals(total, people, blanks, removed, kept):
+    print(f"원본 총 행 수  : {total}행 (신청 {len(people)} + 빈 행 {len(blanks)})")
+    print(f"중복 수        : {len(removed)}건")
+    print(f"최종 인원      : {len(kept)}명")
+
+
 def main():
+    parser = argparse.ArgumentParser(description="신청서를 합쳐 참가자명단을 만듭니다.")
+    parser.add_argument("--preview", action="store_true", help="결과만 보여주고 저장하지 않음")
+    args = parser.parse_args()
+
     files = sorted(p for p in SOURCE.glob("*.xlsx") if not p.name.startswith("~$"))
     if not files:
         sys.exit(f"엑셀 파일이 없습니다: {SOURCE}")
@@ -267,6 +279,16 @@ def main():
     if any(left != right for _, left, right in checks):
         sys.exit("검증에 실패해 저장하지 않았습니다.")
 
+    output, n = OUTPUT, 1
+    while output.exists():
+        output = OUTPUT.with_name(f"{OUTPUT.stem} ({n}){OUTPUT.suffix}")
+        n += 1
+
+    if args.preview:
+        print(f"\n[미리보기] 저장하지 않습니다. 저장할 파일: {output.name}")
+        print_totals(total, people, blanks, removed, kept)
+        return
+
     header = [*COLUMNS, "출처"]
     book = Workbook()
     book.remove(book.active)
@@ -281,16 +303,10 @@ def main():
                for p, w in removed]
               + [["빈 행", *[None] * len(COLUMNS), source, None] for source in blanks])
 
-    output, n = OUTPUT, 1
-    while output.exists():
-        output = OUTPUT.with_name(f"{OUTPUT.stem} ({n}){OUTPUT.suffix}")
-        n += 1
     save_with_values(book, output, values)
 
     print(f"\n저장: {output}")
-    print(f"원본 총 행 수  : {total}행 (신청 {len(people)} + 빈 행 {len(blanks)})")
-    print(f"중복 수        : {len(removed)}건")
-    print(f"최종 인원      : {len(kept)}명")
+    print_totals(total, people, blanks, removed, kept)
 
 
 if __name__ == "__main__":
