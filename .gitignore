@@ -1,0 +1,12 @@
+# macOS / Python 자동 생성 파일
+.DS_Store
+__pycache__/
+
+# 실습 자료와 테스트용 파일
+day3/sample_downloads/
+day3/sample_downloads_테스트/
+day3/사진/
+day3/사진_테스트/
+
+# 내 컴퓨터 경로가 기록되는 로그
+day3/organize_log.csv
