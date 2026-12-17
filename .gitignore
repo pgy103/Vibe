@@ -15,3 +15,7 @@ day3/organize_log.csv
 day3/신청서/
 day3/신청서_취합*.xlsx
 day3/참가자명단*.xlsx
+
+# 강사님 템플릿과 이름이 든 결과 문서
+day3/templates/
+day3/output/
