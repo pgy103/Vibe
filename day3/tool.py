@@ -24,6 +24,14 @@ MENU = {
         script="summarize.py", preview=[], run=["--apply"],
         question="위 문서의 내용을 Claude에 보내 요약할까요?",
         needs=["pdfplumber", "pypdf", "claude"], folder="보고서"),
+    "5": dict(
+        name="중복 파일 찾기",
+        guide="이름이 달라도 내용이 완전히 같은 파일을 하위 폴더까지 찾습니다.\n"
+              "하나만 남기고 나머지는 그 폴더 안의 '중복파일' 폴더로 옮깁니다. 지우지는 않습니다.\n"
+              "어떤 파일을 남길지 미리보기에서 꼭 확인하세요. 원래 위치는 로그에 기록합니다.",
+        script="find_duplicates.py", preview=[], run=["--apply"],
+        question="위와 같이 중복 파일을 옮길까요?",
+        needs=[], folder="내자료", planner="find_duplicates"),
 }
 
 

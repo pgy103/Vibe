@@ -178,7 +178,7 @@ def run_item(item):
         print("\n미리보기에서 문제가 발견되어 여기서 멈춥니다. 위 내용을 확인해 주세요.")
         return
     if nothing_to_do(item, folder):
-        print("\n처리할 파일이 없습니다. 이미 정리되어 있습니다.")
+        print("\n처리할 파일이 없습니다.")
         return
     if not confirm(item["question"]):
         print("취소했습니다. 실제 작업은 하지 않았습니다.")
@@ -199,7 +199,8 @@ def loop(show, items, prompt):
         if choice == "0":
             break
         if choice not in items:
-            print(f"0부터 {len(items)}까지의 번호를 입력해 주세요.")
+            problem = f"'{choice}'은(는) 없는 번호입니다." if choice else "번호를 입력하지 않았습니다."
+            print(f"{problem} 0부터 {len(items)}까지의 번호를 입력해 주세요.")
             continue
         run_item(items[choice])
         input("\nEnter를 누르면 메뉴로 돌아갑니다. ")
