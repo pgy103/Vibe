@@ -6,8 +6,9 @@
 1. 열 이름 통일: '전화번호' → '연락처'. 빈 행은 버립니다.
 2. 중복 처리: 이름과 연락처가 같으면 신청일이 가장 늦은 것만 남깁니다.
 3. 지운 행 기록: 중복과 빈 행을 '지운 행' 시트에 적습니다.
-4. 집계: '학과별 인원', '학년별 인원' 시트에 표와 막대 차트를 만듭니다.
-5. 검증: 원본 행 수와 최종 인원, 집계 합계가 맞지 않으면 저장하지 않습니다.
+4. 집계: '집계' 시트에 학과별·학년별 인원표를, '차트' 시트에 막대 차트를 만듭니다.
+5. 확인 필요: 애매한 데이터는 추측해서 고치지 않고 '확인 필요' 시트에 목록으로 적습니다.
+6. 검증: 원본 행 수와 최종 인원, 집계 합계가 맞지 않으면 저장하지 않습니다.
 
 원본은 수정하지 않고, 결과 파일이 이미 있으면 번호를 붙여 저장합니다.
 """
@@ -24,6 +25,7 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.chart.data_source import AxDataSource, StrRef
 from openpyxl.chart.label import DataLabelList
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "신청서"
@@ -35,7 +37,7 @@ NO_GRADE = "미기재"
 
 FONT = "맑은 고딕"
 NAVY = "1F3864"
-CENTERED = {"학년", "연락처", "신청일", "이유", "인원"}
+CENTERED = {"학년", "연락처", "신청일", "이유", "구분", "인원"}
 
 
 # ── 읽기 ────────────────────────────────────────────────
@@ -74,6 +76,8 @@ def read_form(path):
             continue
         person = {c: clean(c, row[names.index(c)]) for c in COLUMNS}
         person["출처"] = source
+        person["원본"] = {c: "" if row[names.index(c)] is None else str(row[names.index(c)])
+                        for c in COLUMNS}
         people.append(person)
     return people, blanks, len(rows) - head - 1
 
@@ -91,6 +95,36 @@ def split_duplicates(people):
     return kept, removed
 
 
+def find_unclear(people, kept):
+    """사람이 확인해야 할 (구분, 신청, 내용) 목록. 값을 고치지 않고 알리기만 한다."""
+    unclear = []
+    for p in kept:
+        for c in ("이름", "학과", "연락처", "신청일"):
+            if not p[c]:
+                unclear.append(("값 없음", p, f"비어 있는 값: {c}"))
+        if p["학년"] == NO_GRADE:
+            unclear.append(("값 없음", p, f"학년이 비어 있어 '{NO_GRADE}'로 표시함"))
+        elif not isinstance(p["학년"], int):
+            unclear.append(("형식 확인", p, "학년이 숫자가 아님"))
+        if p["연락처"] and not re.fullmatch(r"010-\d{4}-\d{4}", p["연락처"]):
+            unclear.append(("형식 확인", p, "연락처가 010-0000-0000 형식이 아님"))
+        if p["신청일"] and not re.fullmatch(r"\d{4}-\d\d-\d\d", p["신청일"]):
+            unclear.append(("형식 확인", p, "신청일이 2026-01-01 형식이 아님"))
+
+    names, phones = Counter(p["이름"] for p in kept), Counter(p["연락처"] for p in kept)
+    for p in sorted(kept, key=lambda p: p["이름"]):
+        if p["이름"] and names[p["이름"]] > 1:
+            unclear.append(("동명이인", p, "이름은 같지만 연락처가 달라 합치지 않음"))
+        if p["연락처"] and phones[p["연락처"]] > 1:
+            unclear.append(("연락처 같음", p, "연락처는 같지만 이름이 달라 합치지 않음"))
+
+    for p in people:
+        before = unicodedata.normalize("NFC", p["원본"]["학과"])
+        if before != p["학과"]:
+            unclear.append(("공백 제거", p, f"학과의 공백만 지움: '{before}' → '{p['학과']}'"))
+    return unclear
+
+
 # ── 쓰기 ────────────────────────────────────────────────
 def text_width(value):
     return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in str(value))
@@ -102,6 +136,8 @@ def add_sheet(book, title, header, rows):
         sheet.append(row)
     for column in sheet.iter_cols():
         name = column[0].value
+        if name is None:        # 표 사이의 빈 열
+            continue
         for cell in column:
             cell.font = Font(name=FONT, size=11)
             if name in CENTERED:
@@ -117,42 +153,62 @@ def add_sheet(book, title, header, rows):
     return sheet
 
 
-def add_count_sheet(book, name, source_column, counts, bar_type):
-    """항목별 인원표와 막대 차트를 만들고, 수식 칸의 계산값 {칸: 값}을 반환한다."""
-    last = len(counts) + 1
-    rows = [[item, f"=COUNTIF(명단!${source_column}:${source_column},A{i})"]
-            for i, (item, _) in enumerate(counts, 2)]
-    sheet = add_sheet(book, f"{name}별 인원", [name, "인원"],
-                      [*rows, ["합계", f"=SUM(B2:B{last})"]])
-    for cell in sheet[last + 1]:
-        cell.font = Font(name=FONT, size=11, bold=True)
+def add_summary_sheet(book, tables):
+    """'집계' 시트에 표를 나란히 놓고, 수식 칸의 계산값 {칸: 값}을 반환한다.
 
-    chart = BarChart()
-    chart.type = bar_type
-    chart.title = f"{name}별 참가 인원 (명)"
-    chart.title.overlay = False
-    chart.legend = None
-    chart.roundedCorners = False
-    chart.add_data(Reference(sheet, min_col=2, min_row=1, max_row=last), titles_from_data=True)
-    # 학년처럼 숫자와 글자가 섞여도 항목 이름으로 표시되도록 글자 축으로 지정한다.
-    chart.series[0].cat = AxDataSource(strRef=StrRef(f"'{sheet.title}'!$A$2:$A${last}"))
-    chart.series[0].graphicalProperties.solidFill = NAVY
-    chart.gapWidth = 50
-    chart.dataLabels = DataLabelList(showVal=True, showSerName=False, showCatName=False,
-                                     showLegendKey=False, showPercent=False)
-    chart.x_axis.delete = chart.y_axis.delete = False
-    if bar_type == "bar":
-        chart.x_axis.scaling.orientation = "maxMin"     # 첫 항목이 맨 위에 오도록
-    chart.y_axis.scaling.min = 0
-    chart.y_axis.majorUnit = 2
-    chart.y_axis.number_format = "0"
-    chart.y_axis.majorGridlines = None
-    chart.width, chart.height = 20, 10
-    sheet.add_chart(chart, "D2")
+    tables: [(항목 이름, 명단 시트의 열, [(항목, 인원)])]
+    """
+    grid = [[None] * (len(tables) * 3 - 1)
+            for _ in range(max(len(counts) for _, _, counts in tables) + 2)]
+    values, totals = {}, []
+    for t, (name, source, counts) in enumerate(tables):
+        col = t * 3                                     # 항목, 인원, 빈 열
+        item, number = get_column_letter(col + 1), get_column_letter(col + 2)
+        last = len(counts) + 1
+        grid[0][col:col + 2] = [name, "인원"]
+        for i, (label, count) in enumerate(counts, 2):
+            grid[i - 1][col:col + 2] = [label, f"=COUNTIF(명단!${source}:${source},{item}{i})"]
+            values[f"{number}{i}"] = count
+        grid[last][col:col + 2] = ["합계", f"=SUM({number}2:{number}{last})"]
+        values[f"{number}{last + 1}"] = sum(count for _, count in counts)
+        totals += [f"{item}{last + 1}", f"{number}{last + 1}"]
 
-    values = {f"B{i}": count for i, (_, count) in enumerate(counts, 2)}
-    values[f"B{last + 1}"] = sum(count for _, count in counts)
+    sheet = add_sheet(book, "집계", grid[0], grid[1:])
+    for cell in totals:
+        sheet[cell].font = Font(name=FONT, size=11, bold=True)
     return values
+
+
+def add_chart_sheet(book, tables):
+    """'집계' 시트의 표를 가리키는 막대 차트를 '차트' 시트에 놓는다."""
+    sheet, summary = book.create_sheet("차트"), book["집계"]
+    for t, (name, _, counts) in enumerate(tables):
+        col, last = t * 3 + 1, len(counts) + 1
+        chart = BarChart()
+        chart.type = "bar" if name == "학과" else "col"  # 학과는 이름이 길어 가로 막대로
+        chart.title = f"{name}별 참가 인원 (명)"
+        chart.title.overlay = False
+        chart.legend = None
+        chart.roundedCorners = False
+        chart.add_data(Reference(summary, min_col=col + 1, min_row=1, max_row=last),
+                       titles_from_data=True)
+        # 학년처럼 숫자와 글자가 섞여도 항목 이름으로 표시되도록 글자 축으로 지정한다.
+        letter = get_column_letter(col)
+        chart.series[0].cat = AxDataSource(
+            strRef=StrRef(f"'집계'!${letter}$2:${letter}${last}"))
+        chart.series[0].graphicalProperties.solidFill = NAVY
+        chart.gapWidth = 50
+        chart.dataLabels = DataLabelList(showVal=True, showSerName=False, showCatName=False,
+                                         showLegendKey=False, showPercent=False)
+        chart.x_axis.delete = chart.y_axis.delete = False
+        if chart.type == "bar":
+            chart.x_axis.scaling.orientation = "maxMin"  # 첫 항목이 맨 위에 오도록
+        chart.y_axis.scaling.min = 0
+        chart.y_axis.majorUnit = 2
+        chart.y_axis.number_format = "0"
+        chart.y_axis.majorGridlines = None
+        chart.width, chart.height = 20, 10
+        sheet.add_chart(chart, f"A{t * 22 + 1}")
 
 
 def save_with_values(book, path, values_by_sheet):
@@ -198,9 +254,12 @@ def main():
 
     for p, w in removed:
         print(f"중복 제거: {p['이름']} {p['신청일']} ({p['출처']}) → {w['신청일']} ({w['출처']}) 남김")
-    for p in kept:
-        if p["학년"] == NO_GRADE:
-            print(f"학년 {NO_GRADE}: {p['이름']} ({p['출처']})")
+    unclear = find_unclear(people, kept)
+    print(f"\n[확인 필요] {len(unclear)}건")
+    for kind, p, note in unclear:
+        print(f"  {kind}: {p['이름']} ({p['출처']}) {note}")
+    hyphens = sum(p["원본"]["연락처"].strip() != p["연락처"] for p in people)
+    print(f"  참고: 연락처 {hyphens}건은 번호는 그대로 두고 하이픈 형식만 통일함")
     print("\n[검증]")
     for label, left, right in checks:
         ok = left == right
@@ -212,10 +271,11 @@ def main():
     book = Workbook()
     book.remove(book.active)
     add_sheet(book, "명단", header, [[p[c] for c in header] for p in kept])
-    values = {
-        "학과별 인원": add_count_sheet(book, "학과", "B", departments, "bar"),
-        "학년별 인원": add_count_sheet(book, "학년", "C", grades, "col"),
-    }
+    tables = [("학과", "B", departments), ("학년", "C", grades)]
+    values = {"집계": add_summary_sheet(book, tables)}
+    add_chart_sheet(book, tables)
+    add_sheet(book, "확인 필요", ["구분", *header, "내용"],
+              [[kind, *(p[c] for c in header), note] for kind, p, note in unclear])
     add_sheet(book, "지운 행", ["이유", *header, "비고"],
               [["중복", *(p[c] for c in header), f"{w['출처']} ({w['신청일']} 신청)을 남김"]
                for p, w in removed]
