@@ -220,18 +220,33 @@ def build(week_start, rows, colors):
   footer a {{ color:var(--text2); }}
   @media (max-width:720px) {{ .kpis, .charts {{ grid-template-columns:1fr; }} }}
   /* A4 세로 인쇄: 카드(차트·표 묶음)는 페이지 사이에서 자르지 않는다 */
-  @page {{ size: A4 portrait; margin: 12mm; }}
+  @page {{
+    size: A4 portrait; margin: 12mm 12mm 14mm;
+    @bottom-center {{ content: counter(page) " / " counter(pages); font-size:9pt; color:{c['text2']}; }}  /* 쪽 번호 */
+  }}
   @media print {{
     body {{ background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }}
     main {{ max-width:none; padding:0 3px; }}
+    /* 한 장에 더 담기도록 여백과 글자를 조금 줄인다 */
+    .sub {{ margin-bottom:14px; }}
+    .kpis, .charts {{ gap:10px; margin-bottom:10px; }}
+    .card {{ padding:14px; box-shadow:none; }}
+    .kpi .value {{ font-size:30px; }}
+    th, td {{ padding:6px 8px; font-size:12.5px; }}
     .kpis {{ grid-template-columns:repeat(3,minmax(0,1fr)); }}
     .charts {{ grid-template-columns:repeat(2,minmax(0,1fr)); }}
+    /* 잘림 방지: 카드·차트·표의 행은 페이지 사이에서 자르지 않는다 */
     .card, svg, tr {{ break-inside:avoid; page-break-inside:avoid; }}
     .card.table-card {{ break-inside:auto; page-break-inside:auto; }}  /* 긴 표는 행 단위로 넘김 */
     h2 {{ break-after:avoid; page-break-after:avoid; }}
-    thead {{ display:table-header-group; }}
+    thead {{ display:table-header-group; }}  /* 표가 넘어가면 다음 장에도 머리글 */
+    footer {{ margin-top:12px; break-inside:avoid; }}
     td a {{ text-decoration:none; }}
-    .tools, .shown {{ display:none; }}  /* 인쇄·PDF에는 검색창을 넣지 않는다 */
+    /* 화면 전용 요소는 숨긴다: 검색창·키워드 버튼·'N건 중 N건 표시' */
+    .tools, .shown {{ display:none; }}
+    /* 화면에서 검색해 둔 상태여도 인쇄에는 전체 목록을 넣는다 */
+    #rows tr[hidden] {{ display:table-row; }}
+    #rows tr.no-match {{ display:none; }}
   }}
 </style>
 </head>
@@ -281,6 +296,7 @@ def build(week_start, rows, colors):
   const shown = document.getElementById("shown");
   const tbody = document.getElementById("rows");
   const none = document.createElement("tr");
+  none.className = "no-match";
   none.innerHTML = '<td colspan="4" class="empty">조건에 맞는 공지가 없습니다.</td>';
   let kw = "";
 
