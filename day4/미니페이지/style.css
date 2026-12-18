@@ -1,0 +1,57 @@
+body {
+  margin: 0;
+  font-family: sans-serif;
+  color: #1E2235;
+  background: #ffffff;
+}
+
+header {
+  background: #1E2235;
+  color: white;
+  padding: 24px;
+}
+
+.sub {
+  color: #C9CDDA;
+  margin: 4px 0 0;
+}
+
+main {
+  padding: 24px;
+}
+
+.card {
+  list-style: none;
+  border: 1px solid #DDE0E8;
+  border-radius: 12px;   /* 모서리 둥글게 */
+  padding: 16px;
+  margin-bottom: 16px;   /* 카드 사이 간격 8px -> 16px */
+}
+
+/* 필터 버튼: 지금 고른 버튼 표시 (app.js가 active 클래스를 붙였다 뗀다) */
+.filters button {
+  padding: 6px 14px;
+  border: 1px solid #DDE0E8;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #1E2235;
+  cursor: pointer;
+}
+
+.filters button.active {
+  background: #1E2235;
+  border-color: #1E2235;
+  color: #ffffff;
+}
+
+.tag {
+  background: #E2603F;
+  color: white;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.date {
+  color: #888888;
+  font-size: 13px;
+}

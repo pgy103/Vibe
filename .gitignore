@@ -21,3 +21,6 @@ day3/참가자명단*.xlsx
 day3/templates/
 day3/output/
 day3/보고서/
+
+# 웹훅 주소 등 비밀값
+.env
