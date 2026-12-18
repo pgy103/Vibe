@@ -24,3 +24,20 @@ day3/보고서/
 
 # 웹훅 주소 등 비밀값
 .env
+
+# day4 실행 기록과 결과물 (스크립트와 README만 올린다)
+day4/.playwright-mcp/
+day4/run_log.txt
+day4/정리_log.txt
+day4/**/notices*.csv
+day4/**/notices_2pages.md
+day4/**/page*.json
+day4/**/alert*.md
+day4/**/alert_log.txt
+day4/**/report*.html
+day4/**/report*.pdf
+day4/**/*.png
+day4/**/인쇄확인/
+
+# 강사님 실습 샘플
+day4/**/공지샘플/
